@@ -1,0 +1,98 @@
+name: Verify public multiplayer
+on:
+  push:
+    branches: [verify-public-multiplayer]
+permissions: {}
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Play and reconnect through the public HTTPS endpoint
+        shell: bash
+        run: |
+          node --version
+          node --input-type=module <<'NODE'
+          // Run with Node 22.4+ from outside the host network. No credentials needed.
+          import assert from "node:assert/strict";
+          import { once } from "node:events";
+          import { setTimeout as delay } from "node:timers/promises";
+          
+          const base = new URL("https://dl-alexandre.ddns.net/tic-tac-toe/");
+          const deadline = setTimeout(() => { throw new Error("Game timed out"); }, 45000);
+          const page = await fetch(base);
+          assert.equal(page.status, 200);
+          assert.match(await page.text(), /data-multiplayer="online"/);
+          console.log("Public HTTPS game loaded");
+          
+          async function post(path, body = {}) {
+            const reply = await fetch(new URL(path, base), {
+              method: "POST", headers: { "content-type": "application/json" },
+              body: JSON.stringify(body)
+            });
+            assert.equal(reply.status, 200);
+            return reply.json();
+          }
+          
+          const host = await post("api/rooms");
+          const joinPath = "api/rooms/" + host.room_code + "/join";
+          const guest = await post(joinPath);
+          assert.equal(guest.player, "O");
+          const topic = "game:" + host.room_code;
+          console.log("Room created, second player joined");
+          
+          async function connect(seat) {
+            const url = new URL("socket/websocket?vsn=2.0.0", base);
+            url.protocol = "wss:";
+            const ws = new WebSocket(url);
+            let ref = 0;
+            const pending = new Map();
+            const client = { ws, state: null };
+            ws.onmessage = ({ data }) => {
+              const [, id, channel, event, payload] = JSON.parse(data);
+              if (channel !== topic) return;
+              if (event === "state") client.state = payload;
+              if (event === "phx_reply") {
+                pending.get(id)?.(payload);
+                pending.delete(id);
+              }
+            };
+            client.send = (event, payload) => new Promise(resolve => {
+              const id = String(++ref);
+              pending.set(id, resolve);
+              ws.send(JSON.stringify(["1", id, topic, event, payload]));
+            });
+            await once(ws, "open");
+            const reply = await client.send("phx_join", { player_token: seat.player_token });
+            assert.equal(reply.status, "ok");
+            client.state = reply.response;
+            return client;
+          }
+          
+          const players = { X: await connect(host), O: await connect(guest) };
+          console.log("Both secure WebSockets authenticated");
+          const starter = players.X.state.starter;
+          for (const cell of [0, 3, 1, 4, 2]) {
+            const turn = players.X.state.current_player;
+            const result = await players[turn].send("move", { cell });
+            assert.equal(result.status, "ok");
+            for (const player of Object.values(players)) {
+              for (let i = 0; i < 100 && player.state.move_count < result.response.move_count; i++) await delay(40);
+              assert.deepEqual(player.state, result.response);
+            }
+            if (cell === 3) {
+              players.O.ws.close();
+              await once(players.O.ws, "close");
+              const resumed = await post(joinPath, { player_token: guest.player_token });
+              assert.equal(resumed.player, "O");
+              players.O = await connect(resumed);
+              assert.deepEqual(players.O.state, players.X.state);
+              console.log("Full room reconnect restored seat and board");
+            }
+          }
+          assert.equal(players.X.state.winner, starter);
+          assert.equal(players.O.state.status, "finished");
+          for (const p of Object.values(players)) p.ws.close();
+          clearTimeout(deadline);
+          console.log("PASS: both players received every move and the same win");
+          NODE
