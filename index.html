@@ -35,10 +35,10 @@
       <section class="board-panel card" aria-labelledby="board-heading">
         <h2 class="sr-only" id="board-heading">Game board</h2>
         <div class="control-row">
-          <div class="mode-group" role="tablist" aria-label="Game modes">
-            <button class="mode-button" data-mode="easy" type="button" role="tab" aria-selected="true">Easy AI</button>
-            <button class="mode-button" data-mode="hard" type="button" role="tab" aria-selected="false">Hard AI</button>
-            <button class="mode-button" data-mode="duel" type="button" role="tab" aria-selected="false">2 Players</button>
+          <div class="mode-group" role="group" aria-label="Game modes">
+            <button class="mode-button" data-mode="easy" type="button" aria-pressed="true">Easy AI</button>
+            <button class="mode-button" data-mode="hard" type="button" aria-pressed="false">Hard AI</button>
+            <button class="mode-button" data-mode="duel" type="button" aria-pressed="false">2 Players</button>
           </div>
           <span class="starter-chip"><strong>Opener</strong><span id="starter-text">P1 (X)</span></span>
         </div>
@@ -144,7 +144,7 @@
             </li>
             <li>
               <strong>Keyboard grid</strong>
-              <div class="keyboard-map" aria-label="Keyboard board map">
+              <div class="keyboard-map" role="group" aria-label="Keyboard board map">
                 <div class="keyboard-row"><kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd></div>
                 <div class="keyboard-row"><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
                 <div class="keyboard-row"><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd></div>

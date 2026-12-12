@@ -436,7 +436,7 @@ function render() {
   modeButtons.forEach((button) => {
     const active = button.dataset.mode === state.mode;
     button.classList.toggle("is-active", active);
-    button.setAttribute("aria-selected", String(active));
+    button.setAttribute("aria-pressed", String(active));
   });
 
   scoreCards.forEach((card) => {
